@@ -58,6 +58,7 @@
     "cli/morphir-elm-evaluate.js",
     "cli/morphir-elm-ir.js",
     "cli/ir-formats.js",
+    "cli/ir-text.js",
     "cli/morphir-dapr.js",
     "cli/Morphir.Elm.CLI.js",
     "cli/Morphir.Elm.DaprCLI.js",

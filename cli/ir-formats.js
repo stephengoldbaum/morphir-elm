@@ -120,6 +120,7 @@ function toLean(ir) {
 module.exports = {
     LEAN_FORMAT_VERSION,
     toLean,
+    leanDistribution: lean,
     nameToCamelCase,
     nameToTitleCase,
     nameFromString,
