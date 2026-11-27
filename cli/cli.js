@@ -320,7 +320,28 @@ async function readIR(irJson) {
         worker.ports.readIR.send(irJson)
     });
 }
+// Evaluates a function file on each record of arguments, with the IR of the packages it imports.
+async function evaluateFunctionFile(file, dependencyIRs, records) {
+    const problems = require('./function-file').checkImports(file, dependencyIRs)
+    if (problems.length > 0) {
+        throw new Error(`The function file does not match its imports: ${problems.join('; ')}. Check the function again.`)
+    }
+    return new Promise((resolve, reject) => {
+        worker.ports.jsonDecodeError.subscribe(err => {
+            reject(err)
+        })
+        worker.ports.evaluateResult.subscribe(ok => {
+            resolve(ok)
+        })
+        worker.ports.evaluate.send({
+            functionFile: file,
+            dependencies: dependencyIRs,
+            inputs: records
+        })
+    });
+}
 exports.evaluate = evaluate;
+exports.evaluateFunctionFile = evaluateFunctionFile;
 exports.readIR = readIR;
 exports.make = make;
 exports.gen = gen;

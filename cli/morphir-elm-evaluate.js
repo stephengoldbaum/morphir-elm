@@ -16,7 +16,9 @@ program
     .name('morphir-elm evaluate')
     .description('Evaluate a function on each record of arguments. Prints a JSON array with one { "output": ... } or { "error": ... } per record.')
     .option('-p, --project-dir <path>', 'Root directory of the project where morphir.json is located.', '.')
-    .requiredOption('-f, --function <name>', 'Fully-qualified name of the function, like My.Package:My.Module:myFunction.')
+    .option('-f, --function <name>', 'Fully-qualified name of the function in the project, like My.Package:My.Module:myFunction.')
+    .option('--function-file <path>', 'Evaluate a function file (from morphir-elm function) instead of a function in the project.')
+    .option('-d, --dependency <path...>', 'With --function-file: the morphir-ir.json of each package the function imports.', [])
     .requiredOption('-i, --inputs <path>', 'JSON file with an array of records; each record is an array of the arguments, encoded as in morphir-tests.json. Use - for standard input.')
     .option('-o, --output <path>', 'Write the results to this file instead of standard output.')
     .parse(process.argv)
@@ -24,7 +26,16 @@ program
 const opts = program.opts()
 const records = JSON.parse(fs.readFileSync(opts.inputs === '-' ? 0 : opts.inputs).toString())
 
-cli.evaluate(opts.projectDir, opts.function, records)
+const run = opts.functionFile
+    ? cli.evaluateFunctionFile(
+        JSON.parse(fs.readFileSync(opts.functionFile).toString()),
+        opts.dependency.map(p => JSON.parse(fs.readFileSync(p).toString())),
+        records)
+    : opts.function
+        ? cli.evaluate(opts.projectDir, opts.function, records)
+        : Promise.reject(new Error('Give --function or --function-file'))
+
+run
     .then(results => {
         const text = JSON.stringify(results)
         if (opts.output) {
@@ -34,6 +45,6 @@ cli.evaluate(opts.projectDir, opts.function, records)
         }
     })
     .catch(err => {
-        console.error(err)
+        console.error(err.message || err)
         process.exit(1)
     })

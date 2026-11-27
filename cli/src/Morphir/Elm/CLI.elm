@@ -38,6 +38,10 @@ import Morphir.IR.SDK as SDK
 import Morphir.IR.Type exposing (Type)
 import Morphir.IR.Type.DataCodec as DataCodec
 import Morphir.IR.Value as Value
+import Morphir.IR.Value.Codec as ValueCodec
+import Morphir.IR.AccessControlled as AccessControlled
+import Morphir.IR.Documented exposing (Documented)
+import Morphir.Codec exposing (decodeUnit)
 import Morphir.SDK.ResultList as ResultList
 import Morphir.Type.Infer as Infer
 import Morphir.Value.Interpreter as Interpreter exposing (evaluateFunctionValue)
@@ -325,21 +329,32 @@ update msg model =
 
         Evaluate requestJson ->
             let
+                decodeField : String -> Decode.Decoder a -> Result String a
+                decodeField name decoder =
+                    requestJson |> Decode.decodeValue (Decode.field name decoder) |> Result.mapError Decode.errorToString
+
+                -- Either a whole distribution or a single function file, with the dependencies it calls into.
                 request : Result String ( ( Distribution, Interpreter.Libraries ), ( String, List Decode.Value ) )
                 request =
-                    Result.map2 Tuple.pair
-                        (Result.map2 Tuple.pair
-                            (requestJson |> Decode.decodeValue (Decode.field "distribution" Decode.value) |> Result.andThen decodeDistribution)
-                            (requestJson |> Decode.decodeValue (Decode.field "dependencies" Decode.value) |> Result.andThen decodeLibraries)
-                        )
-                        (requestJson
-                            |> Decode.decodeValue
-                                (Decode.map2 Tuple.pair
-                                    (Decode.field "function" Decode.string)
-                                    (Decode.field "inputs" (Decode.list Decode.value))
-                                )
-                        )
-                        |> Result.mapError Decode.errorToString
+                    decodeField "dependencies" Decode.value
+                        |> Result.andThen (decodeLibraries >> Result.mapError Decode.errorToString)
+                        |> Result.andThen
+                            (\libraries ->
+                                case decodeField "functionFile" Decode.value of
+                                    Ok functionFileJson ->
+                                        functionFileToDistribution libraries functionFileJson
+                                            |> Result.map (\( ir, functionName ) -> ( ( ir, libraries ), functionName ))
+
+                                    Err _ ->
+                                        Result.map2 (\ir functionName -> ( ( ir, libraries ), functionName ))
+                                            (decodeField "distribution" Decode.value |> Result.andThen (decodeDistribution >> Result.mapError Decode.errorToString))
+                                            (decodeField "function" Decode.string)
+                            )
+                        |> Result.andThen
+                            (\( irAndLibraries, functionName ) ->
+                                decodeField "inputs" (Decode.list Decode.value)
+                                    |> Result.map (\records -> ( irAndLibraries, ( functionName, records ) ))
+                            )
             in
             case request |> Result.andThen (\( ( ir, libraries ), ( functionName, records ) ) -> evaluateRecords ir libraries functionName records) of
                 Ok results ->
@@ -491,4 +506,68 @@ decodeInputs ir valueSpec =
             )
         |> ResultList.keepFirstError
         |> Result.map (List.foldr (Decode.map2 (::)) (Decode.succeed []))
+
+
+{-| A function file holds one function definition, compiled against the packages it imports. Its expression types are
+not stored, so they are inferred here against the specifications of those packages. Returns a distribution holding
+just that function, and the function's fully-qualified name.
+-}
+functionFileToDistribution : Interpreter.Libraries -> Decode.Value -> Result String ( Distribution, String )
+functionFileToDistribution libraries functionFileJson =
+    let
+        decoded : Result String ( String, Value.Definition () () )
+        decoded =
+            functionFileJson
+                |> Decode.decodeValue
+                    (Decode.map2 Tuple.pair
+                        (Decode.field "function" Decode.string)
+                        (Decode.field "definition" (ValueCodec.decodeDefinition decodeUnit decodeUnit))
+                    )
+                |> Result.mapError Decode.errorToString
+    in
+    decoded
+        |> Result.andThen
+            (\( functionName, untypedDef ) ->
+                FQName.fromStringStrict functionName ":"
+                    |> Result.andThen
+                        (\( packageName, moduleName, localName ) ->
+                            let
+                                dependencies : Dict PackageName (Package.Specification ())
+                                dependencies =
+                                    libraries
+                                        |> Dict.map
+                                            (\_ packageDef ->
+                                                packageDef
+                                                    |> Package.definitionToSpecificationWithPrivate
+                                                    |> Package.mapSpecificationAttributes (\_ -> ())
+                                            )
+
+                                refs : Distribution
+                                refs =
+                                    Library [ [ "empty" ] ] (Dict.union Frontend.defaultDependencies dependencies) Package.emptyDefinition
+                            in
+                            Infer.inferValueDefinition refs untypedDef
+                                |> Result.mapError (\error -> "The function does not type-check against its imports: " ++ Debug.toString error)
+                                |> Result.map
+                                    (\typedDef ->
+                                        ( Library packageName
+                                            (Dict.union Frontend.defaultDependencies dependencies)
+                                            { modules =
+                                                Dict.singleton moduleName
+                                                    (AccessControlled.public
+                                                        { types = Dict.empty
+                                                        , values =
+                                                            Dict.singleton localName
+                                                                (AccessControlled.public
+                                                                    (Documented "" (typedDef |> Value.mapDefinitionAttributes identity Tuple.second))
+                                                                )
+                                                        , doc = Nothing
+                                                        }
+                                                    )
+                                            }
+                                        , functionName
+                                        )
+                                    )
+                        )
+            )
 

@@ -20,6 +20,7 @@ program
     .command('develop', 'Start up a web server and expose developer tools through a web UI')
     .command('test','Start Testing all the test cases present in morphir-ir.json')
     .command('ir', 'Convert Morphir IR between formats: the current JSON, the compact JSON (format 4) and text')
+    .command('function', 'Type-check one function against the packages it imports and write it as a function file')
     .command('evaluate', 'Evaluate a function on each record of arguments in a JSON file')
     .command('treeview', 'Start up a web server and expose treeview through a web UI')
     .parse(process.argv)
