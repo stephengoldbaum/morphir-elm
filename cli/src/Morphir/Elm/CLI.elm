@@ -74,11 +74,18 @@ port evaluate : (Decode.Value -> msg) -> Sub msg
 port evaluateResult : Encode.Value -> Cmd msg
 
 
+port readIR : (Decode.Value -> msg) -> Sub msg
+
+
+port readIRResult : Encode.Value -> Cmd msg
+
+
 type Msg
     = PackageDefinitionFromSource ( Decode.Value, Decode.Value, List SourceFile )
     | Generate ( Decode.Value, Decode.Value )
     | RunTestCases ( Decode.Value, Decode.Value, Decode.Value )
     | Evaluate Decode.Value
+    | ReadIR Decode.Value
 
 
 main : Platform.Program () () Msg
@@ -341,6 +348,15 @@ update msg model =
                 Err error ->
                     ( model, error |> jsonDecodeError )
 
+        ReadIR distributionJson ->
+            -- Reads any supported format version and writes the current one.
+            case distributionJson |> Decode.decodeValue DistributionCodec.decodeVersionedDistribution of
+                Ok distribution ->
+                    ( model, distribution |> DistributionCodec.encodeVersionedDistribution |> readIRResult )
+
+                Err error ->
+                    ( model, error |> Decode.errorToString |> jsonDecodeError )
+
 
 subscriptions : () -> Sub Msg
 subscriptions _ =
@@ -349,6 +365,7 @@ subscriptions _ =
         , generate Generate
         , runTestCases RunTestCases
         , evaluate Evaluate
+        , readIR ReadIR
         ]
 
 

@@ -37,5 +37,11 @@ encodePath path =
 -}
 decodePath : Decode.Decoder Path
 decodePath =
-    Decode.list decodeName
-        |> Decode.map Path.fromList
+    Decode.oneOf
+        [ Decode.list decodeName
+            |> Decode.map Path.fromList
+
+        -- The compact form used by format version 4: "Morphir.SDK".
+        , Decode.string
+            |> Decode.map Path.fromString
+        ]

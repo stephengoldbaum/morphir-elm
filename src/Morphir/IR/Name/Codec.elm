@@ -35,5 +35,11 @@ encodeName name =
 -}
 decodeName : Decode.Decoder Name
 decodeName =
-    Decode.list Decode.string
-        |> Decode.map Name.fromList
+    Decode.oneOf
+        [ Decode.list Decode.string
+            |> Decode.map Name.fromList
+
+        -- The compact form used by format version 4: "camelCase".
+        , Decode.string
+            |> Decode.map Name.fromString
+        ]

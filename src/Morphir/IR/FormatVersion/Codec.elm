@@ -26,12 +26,20 @@ module Morphir.IR.FormatVersion.Codec exposing (encodeVersionedDistribution, dec
 
 -}
 
+import Dict
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Morphir.IR.Distribution exposing (Distribution)
+import Morphir.Codec exposing (decodeUnit)
+import Morphir.Compiler.Codec as CompilerCodec
+import Morphir.IR.Distribution exposing (Distribution(..))
 import Morphir.IR.Distribution.Codec exposing (decodeDistribution, encodeDistribution)
 import Morphir.IR.Distribution.CodecV1 as CodecV1
 import Morphir.IR.FormatVersion exposing (currentFormatVersion)
+import Morphir.IR.Package as Package
+import Morphir.IR.Package.Codec as PackageCodec
+import Morphir.IR.Path.Codec exposing (decodePath)
+import Morphir.IR.SDK as SDK
+import Morphir.Type.Infer as Infer
 
 
 {-| Encode distribution including a version number.
@@ -58,6 +66,9 @@ decodeVersionedDistribution =
                     else if formatVersion == 1 then
                         Decode.field "distribution" CodecV1.decodeDistribution
 
+                    else if formatVersion == leanFormatVersion then
+                        Decode.field "distribution" decodeLeanDistribution
+
                     else
                         Decode.fail
                             (String.concat
@@ -71,3 +82,71 @@ decodeVersionedDistribution =
                 )
         , Decode.fail "The IR is in an old format that doesn't have a format version on it. Please regenerate it!"
         ]
+
+
+{-| The compact format: the same structure as the current one, but names may be written as strings
+("Morphir.SDK:Basics:add") and the types of expression nodes are not stored. Definitions keep their input and output
+types, so the expression types are inferred again when the IR is read.
+-}
+leanFormatVersion : Int
+leanFormatVersion =
+    4
+
+
+decodeLeanDistribution : Decode.Decoder Distribution
+decodeLeanDistribution =
+    Decode.index 0 Decode.string
+        |> Decode.andThen
+            (\kind ->
+                case kind of
+                    "Library" ->
+                        Decode.map3 (\a b c -> ( a, b, c ))
+                            (Decode.index 1 decodePath)
+                            (Decode.index 2
+                                (Decode.map Dict.fromList
+                                    (Decode.list
+                                        (Decode.map2 Tuple.pair
+                                            (Decode.index 0 decodePath)
+                                            (Decode.index 1 (PackageCodec.decodeSpecification decodeUnit))
+                                        )
+                                    )
+                                )
+                            )
+                            (Decode.index 3 (PackageCodec.decodeDefinition decodeUnit decodeUnit))
+                            |> Decode.andThen
+                                (\( packageName, dependencies, untypedPackageDef ) ->
+                                    let
+                                        thisPackageSpec : Package.Specification ()
+                                        thisPackageSpec =
+                                            untypedPackageDef
+                                                |> Package.definitionToSpecificationWithPrivate
+                                                |> Package.mapSpecificationAttributes (\_ -> ())
+
+                                        refs : Distribution
+                                        refs =
+                                            Library [ [ "empty" ] ]
+                                                (dependencies
+                                                    |> Dict.insert SDK.packageName SDK.packageSpec
+                                                    |> Dict.insert packageName thisPackageSpec
+                                                )
+                                                Package.emptyDefinition
+                                    in
+                                    case Infer.inferPackageDefinition refs untypedPackageDef of
+                                        Ok typedPackageDef ->
+                                            Decode.succeed
+                                                (Library packageName
+                                                    dependencies
+                                                    (typedPackageDef |> Package.mapDefinitionAttributes identity Tuple.second)
+                                                )
+
+                                        Err errors ->
+                                            Decode.fail
+                                                ("Could not infer the types of the IR: "
+                                                    ++ Encode.encode 0 (Encode.list CompilerCodec.encodeError errors)
+                                                )
+                                )
+
+                    other ->
+                        Decode.fail <| "Unknown value type: " ++ other
+            )
+

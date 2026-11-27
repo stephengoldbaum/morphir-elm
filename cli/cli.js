@@ -307,7 +307,21 @@ async function evaluate(projectDir, functionName, records) {
         })
     });
 }
+// Reads IR in any supported format version and returns it in the current one (format 4 has its expression types
+// inferred again).
+async function readIR(irJson) {
+    return new Promise((resolve, reject) => {
+        worker.ports.jsonDecodeError.subscribe(err => {
+            reject(err)
+        })
+        worker.ports.readIRResult.subscribe(ok => {
+            resolve(ok)
+        })
+        worker.ports.readIR.send(irJson)
+    });
+}
 exports.evaluate = evaluate;
+exports.readIR = readIR;
 exports.make = make;
 exports.gen = gen;
 exports.test = test;

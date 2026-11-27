@@ -22,7 +22,7 @@ module Morphir.IR.FQName.Codec exposing (..)
 
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Morphir.IR.FQName exposing (FQName, fQName)
+import Morphir.IR.FQName as FQName exposing (FQName, fQName)
 import Morphir.IR.Name.Codec exposing (decodeName, encodeName)
 import Morphir.IR.Path.Codec exposing (decodePath, encodePath)
 
@@ -40,7 +40,21 @@ encodeFQName ( packagePath, modulePath, localName ) =
 -}
 decodeFQName : Decode.Decoder FQName
 decodeFQName =
-    Decode.map3 fQName
-        (Decode.index 0 decodePath)
-        (Decode.index 1 decodePath)
-        (Decode.index 2 decodeName)
+    Decode.oneOf
+        [ Decode.map3 fQName
+            (Decode.index 0 decodePath)
+            (Decode.index 1 decodePath)
+            (Decode.index 2 decodeName)
+
+        -- The compact form used by format version 4: "Morphir.SDK:Basics:add".
+        , Decode.string
+            |> Decode.andThen
+                (\string ->
+                    case FQName.fromStringStrict string ":" of
+                        Ok fqn ->
+                            Decode.succeed fqn
+
+                        Err error ->
+                            Decode.fail error
+                )
+        ]

@@ -40,7 +40,7 @@ import Json.Encode as Encode
 import Morphir.IR.AccessControlled.Codec exposing (decodeAccessControlled, encodeAccessControlled)
 import Morphir.IR.Module.Codec as ModuleCodec
 import Morphir.IR.Package exposing (Definition, Specification)
-import Morphir.IR.Path.CodecV1 exposing (decodePath, encodePath)
+import Morphir.IR.Path.Codec exposing (decodePath, encodePath)
 
 
 {-| Encode Specification.
