@@ -16,7 +16,7 @@ const irText = require('./ir-text')
 const program = new commander.Command()
 program
     .name('morphir-elm ir')
-    .description('Convert Morphir IR between formats. "json" is the current format (version 3, with a type on every node); "lean" is format version 4 (names as strings, expression types inferred when read); "text" is a readable form of format 4 that converts back exactly.')
+    .description('Convert Morphir IR between formats. "json" is the current format (version 3, with a type on every node); "lean" is its lean encoding (names as strings, expression types inferred when read); "text" is a readable form that converts back exactly.')
     .option('-i, --input <path>', 'The IR to read, in any format.', 'morphir-ir.json')
     .option('-o, --output <path>', 'Where to write the result. Standard output when omitted.')
     .requiredOption('-t, --to <format>', 'json | lean | text')
@@ -30,7 +30,7 @@ async function main() {
     // JSON in any format version, or the text form.
     const input = raw.trimStart().startsWith('{') ? JSON.parse(raw) : irText.parse(raw)
     // Everything goes through the current format first, so the output never depends on the input format.
-    const current = input.formatVersion === 3 ? input : await cli.readIR(input)
+    const current = formats.isPlain(input) ? input : await cli.readIR(input)
     let result
     switch (opts.to) {
         case 'json':

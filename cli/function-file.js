@@ -3,10 +3,11 @@
 // Function files: one function, compiled against the published specifications of the packages it imports.
 //
 //   {
-//     "formatVersion": 4,
+//     "formatVersion": 3,
+//     "encoding": "lean",
 //     "function": "Checks:Fx:checkFx",
 //     "imports": [ { "package": "Fictonia.Fx", "specificationHash": "sha256:..." } ],
-//     "definition": <the value definition, in format 4: no expression types>
+//     "definition": <the value definition, lean encoded: no expression types>
 //   }
 //
 // The hash covers the package's public specification (types and value signatures, without docs), so a change that
@@ -46,7 +47,7 @@ function specification(packageDef) {
 }
 
 // The hash of a package's public specification, from its IR (any format version). Names are compared in their
-// format 4 form, so the same specification hashes the same whichever format the IR was written in.
+// lean form, so the same specification hashes the same whichever encoding the IR was written in.
 function specificationHash(ir) {
     const [, , , packageDef] = ir.distribution
     const lean = formats.leanDistribution(specification(packageDef))
@@ -107,7 +108,7 @@ function functionFile(projectIR, functionName, dependencyIRs) {
         if (!ir) throw new Error(`The function uses ${pkg}, but no specification for it was given`)
         return { package: pkg, specificationHash: specificationHash(ir) }
     })
-    return { formatVersion: formats.LEAN_FORMAT_VERSION, function: fqn, imports, definition }
+    return { formatVersion: 3, encoding: formats.LEAN_ENCODING, function: fqn, imports, definition }
 }
 
 // Checks that the given dependency IRs are the specifications a function file was compiled against. Returns the

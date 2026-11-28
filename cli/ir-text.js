@@ -1,8 +1,8 @@
 'use strict'
 
-// A text form of Morphir IR that converts to and from the compact JSON (format version 4) exactly:
+// A text form of Morphir IR that converts to and from its lean JSON encoding exactly:
 // parse(print(ir)) is the same JSON as ir. It is a view of the IR, not Elm source: every node is written out, and
-// expression types are left to the reader to infer, as in format version 4.
+// expression types are left to the reader to infer, as in the lean encoding.
 //
 //   package Acme.App
 //
@@ -47,7 +47,7 @@ const OPERATOR_BY_SYMBOL = new Map(OPERATORS.map(op => [op.symbol, op]))
 
 // ---- names ----------------------------------------------------------------------------------------------------
 
-// Names in format 4 are strings where they read back exactly, word lists otherwise.
+// Names in the lean encoding are strings where they read back exactly, word lists otherwise.
 const words = name => typeof name === 'string' ? formats.nameFromString(name) : name
 const pathWords = path => typeof path === 'string' ? formats.pathFromString(path) : path.map(words)
 const fqnWords = fqn => typeof fqn === 'string' ? formats.fqNameFromString(fqn) : [pathWords(fqn[0]), pathWords(fqn[1]), words(fqn[2])]
@@ -73,8 +73,8 @@ const pathText = path => pathWords(path).map(title).join('.')
 // ---- printing -------------------------------------------------------------------------------------------------
 
 function print(ir) {
-    if (ir.formatVersion !== formats.LEAN_FORMAT_VERSION) {
-        throw new Error(`Expected IR format version ${formats.LEAN_FORMAT_VERSION}, found ${ir.formatVersion}`)
+    if (!formats.isLean(ir)) {
+        throw new Error('Expected IR in the lean encoding')
     }
     const [kind, packageName, dependencies, packageDef] = ir.distribution
     if (kind !== 'Library') throw new Error(`Unknown distribution: ${kind}`)
@@ -942,7 +942,8 @@ function parse(text) {
     if (peek().kind !== 'end') fail('Unexpected text')
 
     return {
-        formatVersion: formats.LEAN_FORMAT_VERSION,
+        formatVersion: 3,
+        encoding: formats.LEAN_ENCODING,
         distribution: formats.leanDistribution(['Library', packageName, dependencies, { modules }])
     }
 }

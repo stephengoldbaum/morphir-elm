@@ -61,13 +61,22 @@ decodeVersionedDistribution =
             |> Decode.andThen
                 (\formatVersion ->
                     if formatVersion == currentFormatVersion then
-                        Decode.field "distribution" decodeDistribution
+                        Decode.maybe (Decode.field "encoding" Decode.string)
+                            |> Decode.andThen
+                                (\encoding ->
+                                    case encoding of
+                                        Nothing ->
+                                            Decode.field "distribution" decodeDistribution
+
+                                        Just "lean" ->
+                                            Decode.field "distribution" decodeLeanDistribution
+
+                                        Just other ->
+                                            Decode.fail ("Unknown IR encoding: " ++ other)
+                                )
 
                     else if formatVersion == 1 then
                         Decode.field "distribution" CodecV1.decodeDistribution
-
-                    else if formatVersion == leanFormatVersion then
-                        Decode.field "distribution" decodeLeanDistribution
 
                     else
                         Decode.fail
@@ -84,15 +93,10 @@ decodeVersionedDistribution =
         ]
 
 
-{-| The compact format: the same structure as the current one, but names may be written as strings
-("Morphir.SDK:Basics:add") and the types of expression nodes are not stored. Definitions keep their input and output
-types, so the expression types are inferred again when the IR is read.
+{-| The lean encoding of the current format (`"encoding": "lean"`): the same structure, but names may be written as
+strings ("Morphir.SDK:Basics:add") and the types of expression nodes are not stored. Definitions keep their input
+and output types, so the expression types are inferred again when the IR is read.
 -}
-leanFormatVersion : Int
-leanFormatVersion =
-    4
-
-
 decodeLeanDistribution : Decode.Decoder Distribution
 decodeLeanDistribution =
     Decode.index 0 Decode.string

@@ -307,7 +307,7 @@ async function evaluate(projectDir, functionName, records) {
         })
     });
 }
-// Reads IR in any supported format version and returns it in the current one (format 4 has its expression types
+// Reads IR in any supported format version or encoding and returns it plain (the lean encoding has its expression types
 // inferred again).
 async function readIR(irJson) {
     return new Promise((resolve, reject) => {

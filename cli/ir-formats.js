@@ -1,14 +1,18 @@
 'use strict'
 
-// Converts Morphir IR (format version 3) to the compact format version 4:
+// Converts Morphir IR (format version 3) to its lean encoding, marked "encoding": "lean":
 //
 // - Names, paths and fully-qualified names are written as strings ("addBoxes", "Morphir.SDK",
 //   "Morphir.SDK:Basics:add") wherever the string reads back as exactly the same name. Others keep the list form,
-//   which format 4 also accepts.
+//   which the lean reader also accepts.
 // - The type on each expression and pattern node is dropped (written as null). Definitions keep their input and
 //   output types and type definitions are unchanged, so the expression types are inferred again when the IR is read.
 
-const LEAN_FORMAT_VERSION = 4
+const LEAN_ENCODING = 'lean'
+
+// The lean encoding is format version 3 with "encoding": "lean"; the plain one has no encoding member.
+const isLean = ir => ir.formatVersion === 3 && ir.encoding === LEAN_ENCODING
+const isPlain = ir => ir.formatVersion === 3 && ir.encoding === undefined
 
 // Tags of the nodes whose second element is an attribute: types, values and patterns.
 const ATTRIBUTED = new Set([
@@ -109,16 +113,18 @@ function lean(x) {
     return x
 }
 
-// Format version 3 IR -> format version 4.
+// Format version 3 IR -> its lean encoding.
 function toLean(ir) {
-    if (ir.formatVersion !== 3) {
-        throw new Error(`Expected IR format version 3, found ${ir.formatVersion}`)
+    if (!isPlain(ir)) {
+        throw new Error(`Expected plain IR format version 3, found version ${ir.formatVersion}${ir.encoding ? ' encoded ' + ir.encoding : ''}`)
     }
-    return { formatVersion: LEAN_FORMAT_VERSION, distribution: lean(ir.distribution) }
+    return { formatVersion: 3, encoding: LEAN_ENCODING, distribution: lean(ir.distribution) }
 }
 
 module.exports = {
-    LEAN_FORMAT_VERSION,
+    LEAN_ENCODING,
+    isLean,
+    isPlain,
     toLean,
     leanDistribution: lean,
     nameToCamelCase,
